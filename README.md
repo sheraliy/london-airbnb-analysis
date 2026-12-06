@@ -1,5 +1,7 @@
 # London Airbnb: Price, Distance to Tube and Borough
 
+![dbt CI](https://github.com/sheraliy/london-airbnb-analysis/actions/workflows/dbt-ci.yml/badge.svg)
+
 An end-to-end data pipeline (Python, PostgreSQL, dbt, BigQuery, Looker Studio) that asks:
 **what drives Airbnb prices in London, distance to the nearest Tube station or the area?**
 
@@ -24,14 +26,31 @@ Dashboard (PDF, 4 pages): [docs/dashboard.pdf](docs/dashboard.pdf)
 Neither file is stored in this repository.
 
 ## Pipeline
-1. `ingestion/load_raw_to_postgres.py`: loads the CSV into `raw.listings` as text (no type
-   changes, so raw stays an exact copy of the source).
-2. `ingestion/compute_station_distance.py`: nearest Tube station per listing with
+```
+listings.csv.gz -> Parquet -> PostgreSQL (raw) -> dbt (bronze/silver/gold + tests) -> BigQuery -> Looker Studio
+                  \_______ orchestrated by an Airflow DAG (Docker) _______/      CI: GitHub Actions (dbt build)
+```
+1. `ingestion/extract_to_parquet.py`: converts the source CSV to Parquet (all columns kept
+   as text).
+2. `ingestion/load_raw_to_postgres.py`: loads the Parquet into `raw.listings` (no type
+   changes, so raw stays an exact copy of the source). The load is idempotent: it truncates
+   and appends instead of dropping the table, because dbt views depend on it.
+3. `ingestion/compute_station_distance.py`: nearest Tube station per listing with
    scikit-learn `BallTree` (haversine metric). 91,954 listings x 272 stations.
-3. dbt: **bronze** (types, renaming), **silver** (filters, join with distance),
+4. dbt: **bronze** (types, renaming), **silver** (filters, join with distance),
    **gold** (aggregates by borough, zone and distance band).
-4. `gcp/load_to_bigquery.py`: loads the gold tables to BigQuery; the dashboard is built in
+5. `gcp/load_to_bigquery.py`: loads the gold tables to BigQuery; the dashboard is built in
    Looker Studio on top of them.
+
+**Orchestration.** `airflow/` runs the five steps above as one DAG
+(`london_airbnb_pipeline`, manual trigger, one active run at a time) on Airflow in Docker.
+The pipeline's Python dependencies live in a separate virtualenv inside the image, because
+Airflow pins SQLAlchemy 1.x while the pipeline uses SQLAlchemy 2 and pandas 3.
+
+**CI.** `.github/workflows/dbt-ci.yml` runs `dbt build` (models and tests) on every push
+against a Postgres service container loaded with 40 synthetic rows (`ci/sample_raw.sql`,
+no real Inside Airbnb data). It also checks the price filters: 35 of the 40 rows must
+survive `clean_listings`. CI does not run the BigQuery step or the full dataset.
 
 ## Data quality
 - 91,954 listings in source, 58,923 analysed. Dropped: 32,049 without a price, 982 priced
@@ -51,13 +70,34 @@ Neither file is stored in this repository.
 - Descriptive analysis only: no confidence intervals and no causal claims.
 
 ## How to run
+Put the two source files in `data/raw/listings.csv.gz` and
+`data/reference/london_underground_metadata.csv` first.
+
+**Step by step (virtualenv with the packages from `airflow/requirements-pipeline.txt`):**
 ```bash
 docker compose up -d
+python ingestion/extract_to_parquet.py
 python ingestion/load_raw_to_postgres.py
 python ingestion/compute_station_distance.py
-cd dbt_project && dbt run && dbt test && cd ..
+cd dbt_project && dbt build && cd ..
 python gcp/load_to_bigquery.py   # set PROJECT in the script to your GCP project ID
 ```
 
-Local Postgres credentials in `docker-compose.yml` and `dbt_project/profiles.yml`
-(`airbnb`/`airbnb`) are for local development only.
+**With Airflow** (the project's Postgres from `docker compose up -d` must be running):
+```bash
+cd airflow && docker compose up -d --build
+```
+Open <http://localhost:8080> (local login `admin` / `admin`), unpause
+`london_airbnb_pipeline` and trigger it once. The BigQuery task mounts
+`~/.config/gcloud` read-only, so it needs `gcloud auth application-default login` first.
+The first image build takes several minutes.
+
+Local credentials (Postgres `airbnb`/`airbnb`, Airflow `admin`/`admin`, the Airflow secret
+key) are for local development only.
+
+## Notes
+- BigQuery tables were created in the sandbox (no billing), so they expire after 60 days.
+  Reload them with `python gcp/load_to_bigquery.py`; the dashboard PDF in `docs/` keeps
+  the result.
+- The Airflow DAG has been run end to end once successfully; it has no scheduled runs and
+  no retry policy.
