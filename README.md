@@ -18,6 +18,23 @@ Dashboard (PDF, 4 pages): [docs/dashboard.pdf](docs/dashboard.pdf)
 - **Ratings barely differ between boroughs** (4.65-4.83, entire homes with 10+ reviews).
   No clear link between price and rating is visible; correlation was not computed.
 
+## Regression check
+`analysis/price_regression.py` fits nested log-price OLS models on the 58,923 priced
+listings (room type, guest capacity, distance band, fare zone, borough; HC3 robust errors).
+Full output: [docs/regression_results.md](docs/regression_results.md).
+- **Most of the raw distance effect is location.** Listings 2 km+ from a station are about
+  31% cheaper than those within 250 m when only room type and capacity are controlled. With
+  fare zone and borough also controlled, the gap shrinks to about 4.5% (95% CI -6.2% to
+  -2.8%).
+- **Within 500 m, no detectable distance effect** once zone and borough are controlled
+  (250-500 m: +0.2%, CI -0.9% to +1.3%).
+- **Zone effects stay large** with distance and borough controlled: Zone 2 is about 16%
+  cheaper than Zone 1, Zone 3 about 24%, Zone 6 about 34% (the Zone 6 interval is wide).
+- Adjusted R² rises from 0.559 (room type and capacity only) to 0.647 with all blocks. The
+  gain from each block depends on the order they are added, so these increments are not a
+  clean split of "distance vs zone vs borough".
+- These are associations in listings that show a price, not causal effects.
+
 ## Data
 - Inside Airbnb, London listings: 91,954 rows, 90 columns. Source: <https://insideairbnb.com/get-the-data/>
   (check the site's license before reuse).
@@ -67,7 +84,8 @@ survive `clean_listings`. CI does not run the BigQuery step or the full dataset.
 - Zone is the zone of the nearest station, a proxy for the listing's own zone.
 - The scatter chart's Y axis is truncated (4.6-4.9), which visually exaggerates small
   rating differences.
-- Descriptive analysis only: no confidence intervals and no causal claims.
+- Associations only, no causal claims. Regression confidence intervals are probably too
+  narrow because nearby listings are correlated (HC3 errors do not correct for that).
 
 ## How to run
 Put the two source files in `data/raw/listings.csv.gz` and
@@ -81,6 +99,8 @@ python ingestion/load_raw_to_postgres.py
 python ingestion/compute_station_distance.py
 cd dbt_project && dbt build && cd ..
 python gcp/load_to_bigquery.py   # set PROJECT in the script to your GCP project ID
+pip install -r analysis/requirements.txt
+python analysis/price_regression.py   # writes docs/regression_results.md
 ```
 
 **With Airflow** (the project's Postgres from `docker compose up -d` must be running):

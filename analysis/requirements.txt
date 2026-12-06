@@ -1,0 +1,5 @@
+pandas
+numpy
+statsmodels
+sqlalchemy
+psycopg2-binary
