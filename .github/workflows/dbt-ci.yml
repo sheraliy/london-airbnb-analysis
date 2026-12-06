@@ -1,0 +1,50 @@
+name: dbt CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  dbt-build:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: airbnb
+          POSTGRES_PASSWORD: airbnb
+          POSTGRES_DB: airbnb
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U airbnb"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGPASSWORD: airbnb
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-ci.txt
+
+      - name: Install dbt
+        run: pip install -r requirements-ci.txt
+
+      - name: Load synthetic raw data
+        run: psql -h localhost -U airbnb -d airbnb -v ON_ERROR_STOP=1 -f ci/sample_raw.sql
+
+      - name: dbt build (models + tests)
+        working-directory: dbt_project
+        run: dbt build --profiles-dir .
+
+      - name: Check filter logic (35 of 40 listings must survive)
+        run: |
+          n=$(psql -h localhost -U airbnb -d airbnb -tA -c "select count(*) from analytics_silver.clean_listings")
+          echo "clean_listings rows: $n"
+          test "$n" -eq 35

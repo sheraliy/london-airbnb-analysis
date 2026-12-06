@@ -7,6 +7,6 @@ dbt_project:
       port: 5432
       user: airbnb
       password: airbnb
-      dbname: airbnb
+      dbname: "{{ env_var('DBT_PG_DB', 'airbnb') }}"
       schema: analytics
       threads: 4
