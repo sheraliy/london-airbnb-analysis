@@ -10,3 +10,4 @@ dbt_project/.user.yml
 __pycache__/
 .ipynb_checkpoints/
 .DS_Store
+airflow/logs/

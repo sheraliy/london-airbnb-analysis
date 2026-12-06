@@ -1,3 +1,4 @@
+import os
 import numpy as np
 import pandas as pd
 from sklearn.neighbors import BallTree
@@ -5,7 +6,7 @@ from sqlalchemy import create_engine, text
 
 EARTH_RADIUS_M = 6_371_000
 
-engine = create_engine("postgresql+psycopg2://airbnb:airbnb@localhost:5432/airbnb")
+engine = create_engine(f"postgresql+psycopg2://airbnb:airbnb@{os.getenv('PG_HOST', 'localhost')}:5432/airbnb")
 
 stations = pd.read_csv(
     "data/reference/london_underground_metadata.csv", dtype={"zone": str}

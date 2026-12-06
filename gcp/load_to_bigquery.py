@@ -1,3 +1,4 @@
+import os
 from decimal import Decimal
 
 import pandas as pd
@@ -8,7 +9,7 @@ PROJECT = "london-airbnb-bek-01"
 DATASET = "london_airbnb"
 TABLES = ["price_by_borough", "price_by_distance_band", "price_quality_ratio"]
 
-pg = create_engine("postgresql+psycopg2://airbnb:airbnb@localhost:5432/airbnb")
+pg = create_engine(f"postgresql+psycopg2://airbnb:airbnb@{os.getenv('PG_HOST', 'localhost')}:5432/airbnb")
 bq = bigquery.Client(project=PROJECT)
 
 for name in TABLES:

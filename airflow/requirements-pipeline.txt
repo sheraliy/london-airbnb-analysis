@@ -1,0 +1,9 @@
+pandas==3.0.6
+pyarrow==26.0.0
+sqlalchemy==2.1.4
+psycopg2-binary==2.9.13
+scikit-learn==1.9.1
+google-cloud-bigquery==3.46.1
+db-dtypes
+dbt-core==1.12.5
+dbt-postgres==1.11.0
