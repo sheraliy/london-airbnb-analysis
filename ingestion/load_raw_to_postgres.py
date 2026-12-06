@@ -3,7 +3,7 @@ from sqlalchemy import create_engine, text
 
 engine = create_engine("postgresql+psycopg2://airbnb:airbnb@localhost:5432/airbnb")
 
-df = pd.read_csv("data/raw/listings.csv.gz", dtype=str)
+df = pd.read_parquet("data/parquet/listings.parquet")
 print(f"Read {len(df):,} rows, {len(df.columns)} columns")
 
 with engine.begin() as conn:
